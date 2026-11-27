@@ -42,6 +42,22 @@ namespace TDFSantaLucia.Services
                 (excluirUsuarioId == null || u.Id != excluirUsuarioId));
         }
 
+        // Revisa si el cliente se puede desactivar (sin pedidos pendientes ni citas activas)
+        private static string? ValidarDesactivacion(Cliente cliente)
+        {
+            var pedidosPendientes = cliente.Pedidos?.Count(p => p.Estado == "Pendiente") ?? 0;
+            if (pedidosPendientes > 0)
+                return $"No se puede desactivar el cliente porque tiene {pedidosPendientes} pedido(s) pendiente(s).";
+
+            var citasActivas = cliente.Citas?.Count(c =>
+                (c.Estado == "Aceptada" || c.Estado == "En Proceso") &&
+                c.Fecha >= DateTime.Now) ?? 0;
+            if (citasActivas > 0)
+                return $"No se puede desactivar el cliente porque tiene {citasActivas} cita(s) confirmada(s) o en proceso.";
+
+            return null;
+        }
+
         public List<Cliente> ObtenerTodos()
             => _clienteRepo.ObtenerTodos();
 
@@ -116,6 +132,14 @@ namespace TDFSantaLucia.Services
             if (usuario == null)
                 return (false, "Usuario no encontrado.");
 
+            // Si se está desactivando, validar pedidos pendientes y citas activas
+            if (usuario.Estado && !model.Estado)
+            {
+                var errorDesactivar = ValidarDesactivacion(cliente);
+                if (errorDesactivar != null)
+                    return (false, errorDesactivar);
+            }
+
             // Validar cédula duplicada excluyendo el usuario actual
             if (!string.IsNullOrWhiteSpace(model.Cedula) &&
                 CedulaEnUso(model.Cedula, usuario.Id))
@@ -178,13 +202,9 @@ namespace TDFSantaLucia.Services
 
             if (!nuevoEstado)
             {
-                var pedidosPendientes = cliente.Pedidos?.Count(p => p.Estado == "Pendiente") ?? 0;
-                if (pedidosPendientes > 0)
-                    return (false, $"No se puede desactivar el cliente porque tiene {pedidosPendientes} pedido(s) pendiente(s).");
-
-                var citasPendientes = cliente.Citas?.Count(c => c.Estado == "Pendiente") ?? 0;
-                if (citasPendientes > 0)
-                    return (false, $"No se puede desactivar el cliente porque tiene {citasPendientes} cita(s) pendiente(s).");
+                var errorDesactivar = ValidarDesactivacion(cliente);
+                if (errorDesactivar != null)
+                    return (false, errorDesactivar);
             }
 
             usuario.Estado = nuevoEstado;
