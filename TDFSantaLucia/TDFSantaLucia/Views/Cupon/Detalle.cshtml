@@ -138,21 +138,14 @@
                 <i class="bi bi-people-fill me-2"></i>Asignar masivamente
             </h5>
             <form asp-action="AsignarATodos" method="post" class="row g-3 align-items-end"
-                  onsubmit="return confirm('¿Asignar este cupón a los clientes filtrados?')">
+                  onsubmit="return confirm('¿Asignar este cupón a todos los clientes activos?')">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="cuponId" value="@Model.Cupon_Id" />
+                <input type="hidden" name="filtroRol" value="Cliente" />
                 <div class="col-md-5">
-                    <label class="form-label fw-semibold small text-muted">FILTRAR POR ROL</label>
-                    <select name="filtroRol" class="form-select rounded-3">
-                        <option value="">Todos los clientes</option>
-                        <option value="Cliente">Solo clientes</option>
-                        <option value="Empleado">Solo empleados</option>
-                    </select>
-                </div>
-                <div class="col-md-4">
                     <button type="submit" class="btn rounded-3 fw-semibold"
                             style="background-color:#fde8cc; color:#d4620a; border:none;">
-                        <i class="bi bi-people me-1"></i>Asignar a todos
+                        <i class="bi bi-people me-1"></i>Asignar a todos los clientes
                     </button>
                 </div>
             </form>
@@ -225,12 +218,12 @@
 @section Scripts {
     <script>
         function filtrarClientes(texto) {
-            const select  = document.getElementById('selectCliente');
+            const select = document.getElementById('selectCliente');
             const options = select.querySelectorAll('option');
             texto = texto.toLowerCase();
             options.forEach(opt => {
                 const nombre = opt.dataset.nombre || '';
-                opt.hidden   = texto && !nombre.includes(texto);
+                opt.hidden = texto && !nombre.includes(texto);
             });
         }
 

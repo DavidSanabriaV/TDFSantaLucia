@@ -6,10 +6,12 @@ namespace TDFSantaLucia.Services
     public class ExpedienteService : IExpedienteService
     {
         private readonly IExpedienteRepository _repository;
+        private readonly IClienteRepository _clienteRepo;
 
-        public ExpedienteService(IExpedienteRepository repository)
+        public ExpedienteService(IExpedienteRepository repository, IClienteRepository clienteRepo)
         {
             _repository = repository;
+            _clienteRepo = clienteRepo;
         }
 
         public List<Expediente> ObtenerTodos()
@@ -23,6 +25,14 @@ namespace TDFSantaLucia.Services
 
         public (bool exito, string? error) CrearExpediente(Expediente expediente)
         {
+            // No se puede crear un expediente para un cliente inactivo
+            var cliente = _clienteRepo.ObtenerPorId(expediente.Cliente_Id);
+            if (cliente == null)
+                return (false, "El cliente no existe");
+
+            if (cliente.Usuario == null || !cliente.Usuario.Estado)
+                return (false, "No se puede crear un expediente para un cliente inactivo");
+
             expediente.Descripcion = expediente.Descripcion?.Trim();
             expediente.Fecha_Creacion = DateTime.Now;
             expediente.Fecha_Actualizacion = DateTime.Now;
@@ -36,6 +46,17 @@ namespace TDFSantaLucia.Services
             var existente = _repository.ObtenerPorId(id);
             if (existente == null)
                 return (false, "El expediente no existe");
+
+            // Si se cambia de cliente, el nuevo debe estar activo
+            if (expediente.Cliente_Id != existente.Cliente_Id)
+            {
+                var cliente = _clienteRepo.ObtenerPorId(expediente.Cliente_Id);
+                if (cliente == null)
+                    return (false, "El cliente no existe");
+
+                if (cliente.Usuario == null || !cliente.Usuario.Estado)
+                    return (false, "No se puede asignar un expediente a un cliente inactivo");
+            }
 
             existente.Descripcion = expediente.Descripcion?.Trim();
             existente.Cliente_Id = expediente.Cliente_Id;

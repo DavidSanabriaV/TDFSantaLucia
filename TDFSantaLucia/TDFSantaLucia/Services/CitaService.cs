@@ -36,7 +36,10 @@ namespace TDFSantaLucia.Services
         {
             var model = new CitaViewModel
             {
-                Clientes = _clienteRepo.ObtenerTodos(),
+                // Solo clientes activos
+                Clientes = _clienteRepo.ObtenerTodos()
+                                .Where(c => c.Usuario != null && c.Usuario.Estado)
+                                .ToList(),
                 Empleados = _empleadoRepo.ObtenerTodos()
                                 .Where(e => e.Estado)
                                 .ToList()
@@ -67,6 +70,14 @@ namespace TDFSantaLucia.Services
 
             if (model.Cliente_Id <= 0)
                 return (false, "Cliente no válido");
+
+            // No se puede crear una cita para un cliente inactivo
+            var cliente = _clienteRepo.ObtenerPorId(model.Cliente_Id);
+            if (cliente == null)
+                return (false, "Cliente no encontrado");
+
+            if (cliente.Usuario == null || !cliente.Usuario.Estado)
+                return (false, "No se puede crear una cita para un cliente inactivo");
 
             var cita = new Cita
             {

@@ -43,7 +43,7 @@ namespace TDFSantaLucia.Controllers
 
         [HttpGet("detalle/{id:int}")]
         [Authorize(Roles = "Admin,Empleado")]
-        public IActionResult Detalle(int id)
+        public async Task<IActionResult> Detalle(int id)
         {
             var cupon = _cuponService.ObtenerPorId(id);
             if (cupon == null) return NotFound();
@@ -51,9 +51,15 @@ namespace TDFSantaLucia.Controllers
             var yaAsignados = cupon.ClienteCupones
                 .Select(cc => cc.Cliente_Id).ToHashSet();
 
+            // Solo usuarios con rol Cliente
+            var idsClientes = (await _userManager.GetUsersInRoleAsync("Cliente"))
+                .Select(u => u.Id).ToList();
+
             ViewBag.ClientesDisponibles = _db.Clientes
                 .Include(c => c.Usuario)
-                .Where(c => !yaAsignados.Contains(c.Cliente_Id))
+                .Where(c => c.Usuario!.Estado
+                         && idsClientes.Contains(c.Usuario_ID)
+                         && !yaAsignados.Contains(c.Cliente_Id))
                 .OrderBy(c => c.Usuario!.Primer_Apellido)
                 .ToList();
 

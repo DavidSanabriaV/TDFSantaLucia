@@ -131,11 +131,14 @@ namespace TDFSantaLucia.Controllers
             var clientes = _clienteService.ObtenerTodos();
             var empleados = await _empleadoService.ObtenerTodosAsync();
 
+            // Solo clientes activos (en editar se conserva el cliente actual del expediente)
             ViewBag.Clientes = new SelectList(
-                clientes.Select(c => new {
-                    c.Cliente_Id,
-                    NombreCompleto = $"{c.Usuario.Nombre} {c.Usuario.Primer_Apellido} {c.Usuario.Segundo_Apellido}"
-                }),
+                clientes
+                    .Where(c => c.Usuario?.Estado == true || c.Cliente_Id == clienteId)
+                    .Select(c => new {
+                        c.Cliente_Id,
+                        NombreCompleto = $"{c.Usuario.Nombre} {c.Usuario.Primer_Apellido} {c.Usuario.Segundo_Apellido}"
+                    }),
                 "Cliente_Id",
                 "NombreCompleto",
                 clienteId
