@@ -53,7 +53,7 @@ namespace TDFSantaLucia.Services
                 _repo.ExisteNumeroLote(inventario.Numero_Lote.Trim()))
                 return (false, "Ya existe un lote con ese numero.");
 
-            if (inventario.Cantidad_Disponible < 0)
+            if (inventario.Cantidad_Disponible <= 0)
                 return (false, "La cantidad disponible no puede ser negativa.");
 
             if (inventario.Cantidad_Minima < 0)
