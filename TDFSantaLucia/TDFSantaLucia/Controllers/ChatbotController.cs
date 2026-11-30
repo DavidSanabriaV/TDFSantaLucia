@@ -19,6 +19,7 @@ namespace TDFSantaLucia.Controllers
             _chatbotService = chatbotService;
             _userManager = userManager;
         }
+
         [HttpGet("opciones")]
         public IActionResult ObtenerOpciones()
         {
@@ -26,43 +27,43 @@ namespace TDFSantaLucia.Controllers
 
             var rutasAdminExactas = new[]
             {
-        "/pedido/admin",
-        "/cliente",
-        "/empleado",
-        "/inventario",
-        "/expediente",
-        "/factura",
-        "/cita",
-        "/cupon",
-        "/categoria",
-        "/chatbot/admin",
-        "/salud/admin"
-    };
+                "/pedido/admin",
+                "/cliente",
+                "/empleado",
+                "/inventario",
+                "/expediente",
+                "/factura",
+                "/cita",
+                "/cupon",
+                "/categoria",
+                "/chatbot/admin",
+                "/salud/admin"
+            };
 
             var prefijosAdmin = new[]
             {
-        "/pedido/admin",
-        "/chatbot/admin",
-        "/salud/admin",
-        "/cita/crear",
-        "/cita/revisar",
-        "/cita/asignar",
-        "/cupon/crear",
-        "/cupon/editar"
-    };
+                "/pedido/admin",
+                "/chatbot/admin",
+                "/salud/admin",
+                "/cita/crear",
+                "/cita/revisar",
+                "/cita/asignar",
+                "/cupon/crear",
+                "/cupon/editar"
+            };
 
             var rutasCliente = new[]
             {
-        "/pedido/mis-pedidos",
-        "/pedido/mis-puntos",
-        "/pedido/checkout",
-        "/factura/mis-facturas",
-        "/cita/miscitas",
-        "/cita/agendar",
-        "/cupon/mis-cupones",
-        "/tratamiento",
-        "/carrito"
-    };
+                "/pedido/mis-pedidos",
+                "/pedido/mis-puntos",
+                "/pedido/checkout",
+                "/factura/mis-facturas",
+                "/cita/miscitas",
+                "/cita/agendar",
+                "/cupon/mis-cupones",
+                "/tratamiento",
+                "/carrito"
+            };
 
             var esAdmin = User.IsInRole("Admin");
             var esEmpleado = User.IsInRole("Empleado");
@@ -133,25 +134,11 @@ namespace TDFSantaLucia.Controllers
             ModelState.Remove("Fecha_Actualizacion");
             ModelState.Remove("Respuesta");
 
-            if (string.IsNullOrWhiteSpace(model.Texto))
-                ModelState.AddModelError("Texto", "El texto del botón es obligatorio.");
-            else if (_chatbotService.ExisteTexto(model.Texto))
-                ModelState.AddModelError("Texto",
-                    "Ya existe una opción con ese texto.");
+            ValidarCamposBase(model);
 
-            if (string.IsNullOrWhiteSpace(model.Respuesta) &&
-                string.IsNullOrWhiteSpace(model.Intent) &&
-                string.IsNullOrWhiteSpace(model.Url_Redireccion))
-            {
-                ModelState.AddModelError("",
-                    "Debés completar al menos: una Acción automática, " +
-                    "una URL de redirección, o una Respuesta de texto.");
-            }
-
-            if (_chatbotService.ExisteOrden(model.Orden))
-                ModelState.AddModelError("Orden",
-                    $"Ya existe una opción con el orden {model.Orden}. " +
-                    "Usá un número diferente.");
+            // Texto y orden solo se validan contra las activas, y solo si se va a activar
+            if (model.Activo)
+                ValidarActivacion(model, null);
 
             if (!ModelState.IsValid) return View(model);
 
@@ -161,7 +148,6 @@ namespace TDFSantaLucia.Controllers
             TempData["ExitoChatbot"] = "Opción creada correctamente.";
             return RedirectToAction("Admin");
         }
-
 
         [HttpGet("admin/editar/{id:int}")]
         [Authorize(Roles = "Admin,Empleado")]
@@ -182,25 +168,10 @@ namespace TDFSantaLucia.Controllers
             ModelState.Remove("Fecha_Actualizacion");
             ModelState.Remove("Respuesta");
 
-            if (string.IsNullOrWhiteSpace(model.Respuesta) &&
-                string.IsNullOrWhiteSpace(model.Intent) &&
-                string.IsNullOrWhiteSpace(model.Url_Redireccion))
-            {
-                ModelState.AddModelError("",
-                    "Debés completar al menos: una Acción automática, " +
-                    "una URL de redirección, o una Respuesta de texto.");
-            }
-            if (string.IsNullOrWhiteSpace(model.Texto))
-                ModelState.AddModelError("Texto", "El texto del botón es obligatorio.");
+            ValidarCamposBase(model);
 
-            else if (_chatbotService.ExisteTexto(model.Texto, model.Opcion_Id))
-                ModelState.AddModelError("Texto",
-                    "Ya existe una opción con ese texto.");
-
-            if (_chatbotService.ExisteOrden(model.Orden, model.Opcion_Id))
-                ModelState.AddModelError("Orden",
-                    $"Ya existe una opción con el orden {model.Orden}. " +
-                    "Usá un número diferente.");
+            if (model.Activo)
+                ValidarActivacion(model, model.Opcion_Id);
 
             if (!ModelState.IsValid) return View(model);
 
@@ -224,6 +195,46 @@ namespace TDFSantaLucia.Controllers
             if (!exito) TempData["ErrorChatbot"] = error;
             else TempData["ExitoChatbot"] = "Opción eliminada.";
             return RedirectToAction("Admin");
+        }
+
+        // ── Validaciones privadas ──────────────────────────────
+
+        // Siempre aplican (activa o no)
+        private void ValidarCamposBase(ChatbotOpcion model)
+        {
+            if (string.IsNullOrWhiteSpace(model.Texto))
+                ModelState.AddModelError("Texto", "El texto del botón es obligatorio.");
+
+            if (string.IsNullOrWhiteSpace(model.Respuesta) &&
+                string.IsNullOrWhiteSpace(model.Intent) &&
+                string.IsNullOrWhiteSpace(model.Url_Redireccion))
+            {
+                ModelState.AddModelError("",
+                    "Debés completar al menos: una Acción automática, " +
+                    "una URL de redirección, o una Respuesta de texto.");
+            }
+        }
+
+        private void ValidarActivacion(ChatbotOpcion model, int? excluirId)
+        {
+            if (!string.IsNullOrWhiteSpace(model.Texto) &&
+                _chatbotService.ExisteTexto(model.Texto, excluirId, soloActivas: true))
+            {
+                ModelState.AddModelError("Texto",
+                    "Ya existe una opción activa con ese texto. " +
+                    "Cambialo o dejá esta opción inactiva.");
+            }
+
+            if (model.Orden < 0)
+            {
+                ModelState.AddModelError("Orden", "El orden no puede ser negativo.");
+            }
+            else if (_chatbotService.ExisteOrden(model.Orden, excluirId, soloActivas: true))
+            {
+                ModelState.AddModelError("Orden",
+                    $"Ya existe una opción activa con el orden {model.Orden}. " +
+                    "Usá un número diferente.");
+            }
         }
     }
 

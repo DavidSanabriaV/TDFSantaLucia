@@ -61,17 +61,19 @@ namespace TDFSantaLucia.Services
         private static string LimpiarTexto(string? texto)
             => Regex.Replace((texto ?? string.Empty).Trim(), @"\s+", " ");
 
-        public bool ExisteTexto(string texto, int? excluirId = null)
+        public bool ExisteTexto(string texto, int? excluirId = null, bool soloActivas = false)
         {
             var buscado = NormalizarParaComparar(texto);
             return _repo.ObtenerTodas()
-                .Any(o => NormalizarParaComparar(o.Texto) == buscado
+                .Any(o => (!soloActivas || o.Activo)
+                       && NormalizarParaComparar(o.Texto) == buscado
                        && (excluirId == null || o.Opcion_Id != excluirId));
         }
 
-        public bool ExisteOrden(int orden, int? excluirId = null)
+        public bool ExisteOrden(int orden, int? excluirId = null, bool soloActivas = false)
             => _repo.ObtenerTodas()
-                .Any(o => o.Orden == orden
+                .Any(o => (!soloActivas || o.Activo)
+                       && o.Orden == orden
                        && (excluirId == null || o.Opcion_Id != excluirId));
 
         public (bool exito, string? error) Actualizar(ChatbotOpcion opcion)
@@ -90,6 +92,13 @@ namespace TDFSantaLucia.Services
         {
             try
             {
+                var opcion = _repo.ObtenerPorId(id);
+                if (opcion == null)
+                    return (false, "La opción no existe.");
+
+                if (opcion.Activo)
+                    return (false, "No se puede eliminar una opción activa. Desactivala primero.");
+
                 _repo.Eliminar(id);
                 return (true, null);
             }
@@ -218,8 +227,6 @@ namespace TDFSantaLucia.Services
             };
         }
 
-
-
         private async Task<ChatbotRespuesta> ResponderPedidosAsync(
             string usuarioId)
         {
@@ -276,18 +283,18 @@ namespace TDFSantaLucia.Services
                 };
 
             var citas = await _db.Citas
-    .Where(c => c.Cliente_Id == cliente.Cliente_Id &&
-                c.Fecha >= DateTime.Today)
-    .OrderBy(c => c.Fecha)
-    .Take(5)
-    .Select(c => new
-    {
-        Fecha = c.Fecha.ToString("dd/MM/yyyy HH:mm"),
-        Servicio = c.Servicio ?? "Sin especificar",
-        c.Estado,
-        Observaciones = c.Observaciones ?? ""
-    })
-    .ToListAsync();
+                .Where(c => c.Cliente_Id == cliente.Cliente_Id &&
+                            c.Fecha >= DateTime.Today)
+                .OrderBy(c => c.Fecha)
+                .Take(5)
+                .Select(c => new
+                {
+                    Fecha = c.Fecha.ToString("dd/MM/yyyy HH:mm"),
+                    Servicio = c.Servicio ?? "Sin especificar",
+                    c.Estado,
+                    Observaciones = c.Observaciones ?? ""
+                })
+                .ToListAsync();
 
             if (!citas.Any())
                 return new ChatbotRespuesta

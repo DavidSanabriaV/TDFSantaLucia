@@ -1,4 +1,7 @@
-﻿using TDFSantaLucia.Models;
+﻿using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using TDFSantaLucia.Models;
 using TDFSantaLucia.Repositories;
 
 namespace TDFSantaLucia.Services
@@ -18,11 +21,43 @@ namespace TDFSantaLucia.Services
         public ArticuloSalud? ObtenerPorId(int id)
             => _repo.ObtenerPorId(id);
 
+        // Compara ignorando mayúsculas, tildes y espacios repetidos.
+        // Revisa borradores y publicados (soloPublicados: false).
+        private bool ExisteTitulo(string? titulo, int? excluirId = null)
+        {
+            var buscado = Normalizar(titulo);
+            if (buscado.Length == 0) return false;
+
+            return _repo.ObtenerTodos(false)
+                .Any(a => Normalizar(a.Titulo) == buscado
+                       && (excluirId == null || a.Articulo_Id != excluirId));
+        }
+
+        private static string Normalizar(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
+
+            var descompuesto = texto.Trim().Normalize(NormalizationForm.FormD);
+            var sb = new StringBuilder();
+            foreach (var c in descompuesto)
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                    sb.Append(c);
+            }
+
+            return Regex.Replace(sb.ToString().Normalize(NormalizationForm.FormC), @"\s+", " ")
+                        .ToLowerInvariant();
+        }
+
         public async Task<(bool exito, string? error)> CrearAsync(
-    ArticuloSalud articulo, string usuarioId)
+            ArticuloSalud articulo, string usuarioId)
         {
             try
             {
+                if (ExisteTitulo(articulo.Titulo))
+                    return (false, "Ya existe un artículo con ese título (borrador o publicado).");
+
+                articulo.Titulo = Regex.Replace((articulo.Titulo ?? string.Empty).Trim(), @"\s+", " ");
                 articulo.Usuario_Id = usuarioId;
                 articulo.Fecha_Creacion = DateTime.Now;
                 articulo.Fecha_Actualizacion = DateTime.Now;
@@ -39,7 +74,7 @@ namespace TDFSantaLucia.Services
         }
 
         public async Task<(bool exito, string? error)> ActualizarAsync(
-    ArticuloSalud articulo)
+            ArticuloSalud articulo)
         {
             try
             {
@@ -47,7 +82,10 @@ namespace TDFSantaLucia.Services
                 if (original == null)
                     return (false, "Artículo no encontrado.");
 
-                original.Titulo = articulo.Titulo;
+                if (ExisteTitulo(articulo.Titulo, articulo.Articulo_Id))
+                    return (false, "Ya existe otro artículo con ese título (borrador o publicado).");
+
+                original.Titulo = Regex.Replace((articulo.Titulo ?? string.Empty).Trim(), @"\s+", " ");
                 original.Contenido = articulo.Contenido;
                 original.Resumen = articulo.Resumen;
                 original.Imagen_URL = articulo.Imagen_URL;

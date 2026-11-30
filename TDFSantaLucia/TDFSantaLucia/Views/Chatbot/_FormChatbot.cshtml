@@ -8,7 +8,8 @@
             @foreach (var e in ViewData.ModelState.Values
                 .SelectMany(v => v.Errors))
             {
-                <div><i class="bi bi-exclamation-circle me-1"></i>
+                <div>
+                    <i class="bi bi-exclamation-circle me-1"></i>
                     @e.ErrorMessage
                 </div>
             }
@@ -31,7 +32,7 @@
                 (consulta datos del usuario logueado)
             </small>
         </label>
-        <select asp-for="Intent" class="form-select" onchange="actualizarCampos()">
+        <select asp-for="Intent" class="form-select" onchange="actualizarCampos('intent')">
             <option value="">— Ninguna —</option>
             <option value="ver_pedidos">📦 Ver mis pedidos</option>
             <option value="ver_citas">📅 Ver mis citas</option>
@@ -48,7 +49,7 @@
             <i class="bi bi-link-45deg me-1"></i>Redirigir a una página
             <small class="text-muted fw-normal">(opcional)</small>
         </label>
-        <select asp-for="Url_Redireccion" class="form-select">
+        <select asp-for="Url_Redireccion" class="form-select" onchange="actualizarCampos('url')">
             <option value="">— No redirigir —</option>
             <optgroup label="🔐 Cuenta">
                 <option value="/Account/Login">Iniciar sesión</option>
@@ -98,8 +99,7 @@
                   class="form-control"
                   rows="3"
                   data-val="false"
-                  placeholder="Respuesta que verá el cliente...">
-        </textarea>
+                  placeholder="Respuesta que verá el cliente..."></textarea>
     </div>
 
     <div class="row g-3">
@@ -158,46 +158,31 @@
                 <strong>Respuesta de texto</strong> — muestra un mensaje
                 simple. Obligatorio si no elegís ninguna de las anteriores
             </li>
-            <li>Podés combinar redirección + respuesta de texto</li>
+            <li>
+                Acción automática y redirección <strong>no se pueden combinar</strong>:
+                al elegir una, la otra se bloquea. Para desbloquearla, dejá la elegida
+                en "Ninguna" / "No redirigir".
+            </li>
         </ul>
     </div>
 
 </div>
 
 <script>
-    function actualizarCampos() {
+    function actualizarCampos(origen) {
         const intentSelect = document.querySelector('[name="Intent"]');
-        const urlSelect     = document.querySelector('[name="Url_Redireccion"]');
-        const intent        = intentSelect.value;
-        const url            = urlSelect.value;
-        const wrap           = document.getElementById('campoRespuestaWrap');
-        const hint           = document.getElementById('respuestaHint');
+        const urlSelect    = document.querySelector('[name="Url_Redireccion"]');
+        const hint         = document.getElementById('respuestaHint');
 
-        if (intent) {
-            urlSelect.value    = '';
-            urlSelect.disabled = true;
-        } else {
-            urlSelect.disabled = false;
-        }
+        if (origen === 'intent' && intentSelect.value) urlSelect.value = '';
+        if (origen === 'url' && urlSelect.value) intentSelect.value = '';
 
-        if (url) {
-            intentSelect.value    = '';
-            intentSelect.disabled = true;
-        } else {
-            intentSelect.disabled = false;
-        }
+        urlSelect.disabled    = !!intentSelect.value;
+        intentSelect.disabled = !!urlSelect.value;
 
-        if (intent || url) {
-            wrap.style.opacity       = '0.5';
-            wrap.style.pointerEvents = 'none';
-            hint.textContent =
-                '(opcional cuando hay acción automática o redirección)';
-        } else {
-            wrap.style.opacity       = '1';
-            wrap.style.pointerEvents = 'auto';
-            hint.textContent =
-                '(obligatorio si no hay acción ni URL)';
-        }
+        hint.textContent = (intentSelect.value || urlSelect.value)
+            ? '(opcional cuando hay acción automática o redirección)'
+            : '(obligatorio si no hay acción ni URL)';
     }
 
     function previewIcon(value) {
@@ -206,7 +191,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        actualizarCampos();
+        actualizarCampos('intent');
         const icono = document.querySelector('[name="Icono"]')?.value;
         if (icono) previewIcon(icono);
     });

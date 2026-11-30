@@ -11,8 +11,8 @@ namespace TDFSantaLucia.Services
         (bool exito, string? error) Actualizar(ChatbotOpcion opcion);
         (bool exito, string? error) Eliminar(int id);
 
-        bool ExisteTexto(string texto, int? excluirId = null);
-        bool ExisteOrden(int orden, int? excluirId = null);
+        bool ExisteTexto(string texto, int? excluirId = null, bool soloActivas = false);
+        bool ExisteOrden(int orden, int? excluirId = null, bool soloActivas = false);
 
         string? DetectarIntent(string texto);
 
