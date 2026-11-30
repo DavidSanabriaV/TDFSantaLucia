@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -18,7 +19,7 @@ namespace TDFSantaLucia.Controllers
         private readonly IWebHostEnvironment _env;
 
         private static readonly string[] ExtensionesPermitidas = { ".jpg", ".jpeg", ".png", ".webp" };
-        private const long TamanoMaximoBytes = 5 * 1024 * 1024; // 5 MB
+        private const long TamanoMaximoBytes = 5 * 1024 * 1024;
 
         public ProductoController(
             IProductoService productoService,
@@ -70,7 +71,6 @@ namespace TDFSantaLucia.Controllers
 
             if (producto == null) return NotFound();
 
-            // un producto inactivo solo lo puede ver Admin o Empleado
             if (!producto.Estado && !User.IsInRole("Admin") && !User.IsInRole("Empleado"))
                 return NotFound();
 
@@ -131,6 +131,7 @@ namespace TDFSantaLucia.Controllers
 
             CargarCategorias(producto.Categoria_Id);
             ViewData["Title"] = "Editar Producto";
+
             return View(producto);
         }
 
@@ -147,8 +148,12 @@ namespace TDFSantaLucia.Controllers
                 return NotFound();
 
             var original = _productoService.ObtenerPorId(id);
+
             if (original == null)
                 return NotFound();
+
+            // Conservar siempre la imagen actual del producto
+            producto.Imagen_URL = original.Imagen_URL;
 
             if (producto.Precio == 0)
             {
@@ -161,46 +166,76 @@ namespace TDFSantaLucia.Controllers
 
             string? extension = ValidarImagen(ImagenArchivo, requerida: false);
 
-            if (ModelState.IsValid)
+            // Si hay errores, devolver el producto conservando su imagen
+            if (!ModelState.IsValid)
             {
-                try
+                CargarCategorias(producto.Categoria_Id);
+                ViewData["Title"] = "Editar Producto";
+                return View(producto);
+            }
+
+            string? nuevaImagen = null;
+
+            try
+            {
+                // Guardar nueva imagen únicamente si seleccionó una
+                if (ImagenArchivo != null && ImagenArchivo.Length > 0)
                 {
-                    if (ImagenArchivo != null && ImagenArchivo.Length > 0)
-                    {
-                        producto.Imagen_URL = await GuardarImagenAsync(ImagenArchivo, extension!);
-                        EliminarImagenAnterior(original.Imagen_URL);
-                    }
-                    else
-                    {
-                        producto.Imagen_URL = original.Imagen_URL;
-                    }
-
-                    var (exito, error) = _productoService.Actualizar(producto);
-
-                    if (!exito)
-                    {
-                        ModelState.AddModelError("Estado", error!);
-                        CargarCategorias(producto.Categoria_Id);
-                        ViewData["Title"] = "Editar Producto";
-                        return View(producto);
-                    }
-
-                    TempData["ExitoProducto"] = "Producto actualizado exitosamente.";
+                    nuevaImagen = await GuardarImagenAsync(ImagenArchivo, extension!);
+                    producto.Imagen_URL = nuevaImagen;
                 }
-                catch (DbUpdateConcurrencyException)
+
+                var (exito, error) = _productoService.Actualizar(producto);
+
+                if (!exito)
                 {
-                    if (!_productoService.ExisteAsync(producto.Producto_Id))
-                        return NotFound();
+                    // Si no se pudo actualizar, eliminar la nueva imagen
+                    if (nuevaImagen != null)
+                        EliminarImagenAnterior(nuevaImagen);
 
-                    throw;
+                    // Mantener la imagen anterior
+                    producto.Imagen_URL = original.Imagen_URL;
+
+                    ModelState.AddModelError("Estado", error!);
+
+                    CargarCategorias(producto.Categoria_Id);
+                    ViewData["Title"] = "Editar Producto";
+
+                    return View(producto);
                 }
+
+                // Eliminar imagen anterior solo cuando se actualizó correctamente
+                if (nuevaImagen != null)
+                {
+                    EliminarImagenAnterior(original.Imagen_URL);
+                }
+
+                TempData["ExitoProducto"] = "Producto actualizado exitosamente.";
 
                 return RedirectToAction(nameof(Administrar));
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!_productoService.ExisteAsync(producto.Producto_Id))
+                    return NotFound();
 
-            CargarCategorias(producto.Categoria_Id);
-            ViewData["Title"] = "Editar Producto";
-            return View(producto);
+                throw;
+            }
+            catch
+            {
+                // Si ocurre un error, conservar la imagen original
+                if (nuevaImagen != null)
+                    EliminarImagenAnterior(nuevaImagen);
+
+                producto.Imagen_URL = original.Imagen_URL;
+
+                CargarCategorias(producto.Categoria_Id);
+                ViewData["Title"] = "Editar Producto";
+
+                ModelState.AddModelError("", "Ocurrió un error al actualizar el producto.");
+
+                return View(producto);
+            }
         }
 
         [Authorize(Roles = "Admin")]
@@ -272,7 +307,12 @@ namespace TDFSantaLucia.Controllers
                 .OrderBy(c => c.Nombre)
                 .ToList();
 
-            ViewBag.Categorias = new SelectList(categorias, "Categoria_Id", "Nombre", selectedId);
+            ViewBag.Categorias = new SelectList(
+                categorias,
+                "Categoria_Id",
+                "Nombre",
+                selectedId
+            );
         }
 
         private string? ValidarImagen(IFormFile? archivo, bool requerida)
@@ -281,6 +321,7 @@ namespace TDFSantaLucia.Controllers
             {
                 if (requerida)
                     ModelState.AddModelError("Imagen_URL", "Debe seleccionar una imagen.");
+
                 return null;
             }
 
@@ -304,6 +345,7 @@ namespace TDFSantaLucia.Controllers
         private async Task<string> GuardarImagenAsync(IFormFile archivo, string extension)
         {
             var nombreArchivo = $"{Guid.NewGuid()}{extension}";
+
             var carpeta = Path.Combine(_env.WebRootPath, "img", "productos");
 
             Directory.CreateDirectory(carpeta);
@@ -321,9 +363,13 @@ namespace TDFSantaLucia.Controllers
         private void EliminarImagenAnterior(string? rutaAnterior)
         {
             if (string.IsNullOrWhiteSpace(rutaAnterior)) return;
+
             if (!rutaAnterior.StartsWith("/img/productos/")) return;
 
-            var rutaFisica = Path.Combine(_env.WebRootPath, rutaAnterior.TrimStart('/'));
+            var rutaFisica = Path.Combine(
+                _env.WebRootPath,
+                rutaAnterior.TrimStart('/')
+            );
 
             if (System.IO.File.Exists(rutaFisica))
                 System.IO.File.Delete(rutaFisica);

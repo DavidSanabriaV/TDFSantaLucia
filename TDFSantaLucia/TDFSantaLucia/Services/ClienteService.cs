@@ -10,6 +10,13 @@ namespace TDFSantaLucia.Services
         private readonly IClienteRepository _clienteRepo;
         private readonly UserManager<Usuario> _userManager;
 
+        private const string ErrorCorreoExistente =
+            "Ya existe un usuario registrado con ese correo.";
+        private const string ErrorCorreoActivo =
+            "Ya existe un usuario activo (empleado o cliente) registrado con ese correo.";
+        private const string ErrorTelefonoExistente =
+            "Ya existe un usuario registrado con ese teléfono.";
+
         public ClienteService(IClienteRepository clienteRepo, UserManager<Usuario> userManager)
         {
             _clienteRepo = clienteRepo;
@@ -42,6 +49,37 @@ namespace TDFSantaLucia.Services
                 (excluirUsuarioId == null || u.Id != excluirUsuarioId));
         }
 
+        // Revisa si ya existe OTRO usuario (empleado o cliente, activo o inactivo) con ese correo
+        private bool CorreoEnUso(string email, string? excluirUsuarioId = null)
+        {
+            var emailNormalizado = email.Trim().ToUpper();
+
+            return _userManager.Users.Any(u =>
+                u.NormalizedEmail == emailNormalizado &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
+
+        // Revisa si hay OTRO usuario ACTIVO con ese correo (se usa al activar)
+        private bool CorreoActivoEnUso(string email, string? excluirUsuarioId = null)
+        {
+            var emailNormalizado = email.Trim().ToUpper();
+
+            return _userManager.Users.Any(u =>
+                u.NormalizedEmail == emailNormalizado &&
+                u.Estado &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
+
+        // Revisa si ya existe OTRO usuario (empleado o cliente) con ese teléfono
+        private bool TelefonoEnUso(string telefono, string? excluirUsuarioId = null)
+        {
+            var tel = telefono.Trim();
+
+            return _userManager.Users.Any(u =>
+                u.Telefono == tel &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
+
         // Revisa si el cliente se puede desactivar (sin pedidos pendientes ni citas activas)
         private static string? ValidarDesactivacion(Cliente cliente)
         {
@@ -70,6 +108,14 @@ namespace TDFSantaLucia.Services
             if (!string.IsNullOrWhiteSpace(model.Cedula) && CedulaEnUso(model.Cedula))
                 return (false, "Ya existe un usuario registrado con esa cédula.");
 
+            // Correo: no puede existir en ningún usuario (activo o inactivo)
+            if (CorreoEnUso(model.Email))
+                return (false, ErrorCorreoExistente);
+
+            // Teléfono: no puede existir en ningún usuario
+            if (!string.IsNullOrWhiteSpace(model.Telefono) && TelefonoEnUso(model.Telefono))
+                return (false, ErrorTelefonoExistente);
+
             var usernameBase = GenerarUsername(model.Nombre, model.Primer_Apellido);
             var username = usernameBase;
             int contador = 1;
@@ -79,13 +125,6 @@ namespace TDFSantaLucia.Services
                 username = $"{usernameBase}{contador}";
                 contador++;
             }
-
-            var emailNormalizado = model.Email.Trim().ToUpper();
-            var emailExistente = _userManager.Users
-                .FirstOrDefault(u => u.NormalizedEmail == emailNormalizado);
-
-            if (emailExistente != null)
-                return (false, "Ya existe un usuario registrado con ese correo.");
 
             var usuario = new Usuario
             {
@@ -145,16 +184,14 @@ namespace TDFSantaLucia.Services
                 CedulaEnUso(model.Cedula, usuario.Id))
                 return (false, "Ya existe un usuario registrado con esa cédula.");
 
-            if (usuario.Email?.ToUpper() != model.Email.Trim().ToUpper())
-            {
-                var emailNormalizado = model.Email.Trim().ToUpper();
-                var emailExiste = _userManager.Users
-                    .FirstOrDefault(u => u.NormalizedEmail == emailNormalizado
-                                      && u.Id != usuario.Id);
+            // Correo: no puede pertenecer a otro usuario
+            if (CorreoEnUso(model.Email, usuario.Id))
+                return (false, ErrorCorreoExistente);
 
-                if (emailExiste != null)
-                    return (false, "Ya existe un usuario con ese correo.");
-            }
+            // Teléfono: no puede pertenecer a otro usuario
+            if (!string.IsNullOrWhiteSpace(model.Telefono) &&
+                TelefonoEnUso(model.Telefono, usuario.Id))
+                return (false, ErrorTelefonoExistente);
 
             usuario.Nombre = model.Nombre.Trim();
             usuario.Primer_Apellido = model.Primer_Apellido.Trim();
@@ -205,6 +242,13 @@ namespace TDFSantaLucia.Services
                 var errorDesactivar = ValidarDesactivacion(cliente);
                 if (errorDesactivar != null)
                     return (false, errorDesactivar);
+            }
+            else
+            {
+               
+                if (!string.IsNullOrWhiteSpace(usuario.Email) &&
+                    CorreoActivoEnUso(usuario.Email, usuario.Id))
+                    return (false, ErrorCorreoActivo);
             }
 
             usuario.Estado = nuevoEstado;

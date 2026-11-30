@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using TDFSantaLucia.Constants;
 using TDFSantaLucia.Models;
 using TDFSantaLucia.Repositories;
@@ -43,9 +44,19 @@ namespace TDFSantaLucia.Services
         public async Task<(bool Succeeded, string? ErrorMessage)> LoginAsync(
             string correo, string password, bool rememberMe)
         {
-            var usuario = await _userManager.FindByEmailAsync(correo);
-
             if (string.IsNullOrEmpty(correo) || correo.Any(char.IsWhiteSpace))
+                return (false, "Correo o contraseña incorrectos.");
+
+            var correoNormalizado = correo.Trim().ToUpper();
+
+            // Por si quedaron cuentas duplicadas de antes: se prioriza la activa.
+            var usuarios = await _userManager.Users
+                .Where(u => u.NormalizedEmail == correoNormalizado)
+                .ToListAsync();
+
+            var usuario = usuarios.FirstOrDefault(u => u.Estado) ?? usuarios.FirstOrDefault();
+
+            if (usuario == null)
                 return (false, "Correo o contraseña incorrectos.");
 
             if (!usuario.Estado)
@@ -67,19 +78,34 @@ namespace TDFSantaLucia.Services
 
         public async Task<(bool Succeeded, string? ErrorMessage)> RegistrarClienteAsync(RegisterViewModel model)
         {
-            // Validar correo duplicado
-            var emailNormalizado = model.Email.Trim().ToUpper();
-            var emailExistente = _userManager.Users
-                .FirstOrDefault(u => u.NormalizedEmail == emailNormalizado);
-
             if (model.Email.Any(char.IsWhiteSpace))
                 return (false, "El correo no puede contener espacios.");
 
-            // Validar cédula duplicada
+            // Correo: no puede existir en ningún usuario (activo o inactivo)
+            var emailNormalizado = model.Email.Trim().ToUpper();
+            var correoEnUso = await _userManager.Users
+                .AnyAsync(u => u.NormalizedEmail == emailNormalizado);
+
+            if (correoEnUso)
+                return (false, "Ya existe un usuario registrado con ese correo.");
+
+            // Teléfono: no puede existir en ningún usuario
+            if (!string.IsNullOrWhiteSpace(model.Telefono))
+            {
+                var telefono = model.Telefono.Trim();
+                var telefonoEnUso = await _userManager.Users
+                    .AnyAsync(u => u.Telefono == telefono);
+
+                if (telefonoEnUso)
+                    return (false, "Ya existe un usuario registrado con ese teléfono.");
+            }
+
+            // Cédula duplicada
             if (!string.IsNullOrWhiteSpace(model.Cedula))
             {
-                var cedulaExistente = _userManager.Users
-                    .Any(u => u.Cedula == model.Cedula.Trim());
+                var cedula = model.Cedula.Trim();
+                var cedulaExistente = await _userManager.Users
+                    .AnyAsync(u => u.Cedula == cedula);
 
                 if (cedulaExistente)
                     return (false, "Ya existe una cuenta registrada con esa cédula.");

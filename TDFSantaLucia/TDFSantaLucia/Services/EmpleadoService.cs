@@ -15,6 +15,13 @@ namespace TDFSantaLucia.Services
         private const decimal Pension = 0.01m;
         private const decimal Impuesto = 0.10m;
 
+        private const string ErrorCorreoExistente =
+            "Ya existe un usuario registrado con ese correo.";
+        private const string ErrorCorreoActivo =
+            "Ya existe un usuario activo (empleado o cliente) registrado con ese correo.";
+        private const string ErrorTelefonoExistente =
+            "Ya existe un usuario registrado con ese teléfono.";
+
         public EmpleadoService(
             IEmpleadoRepository repository,
             UserManager<Usuario> userManager)
@@ -31,6 +38,37 @@ namespace TDFSantaLucia.Services
 
         public List<string> ObtenerRoles()
             => new List<string> { Roles.Admin, Roles.Empleado };
+
+        // Revisa si ya existe OTRO usuario (empleado o cliente, activo o inactivo) con ese correo
+        private bool CorreoEnUso(string email, string? excluirUsuarioId = null)
+        {
+            var emailNormalizado = email.Trim().ToUpper();
+
+            return _userManager.Users.Any(u =>
+                u.NormalizedEmail == emailNormalizado &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
+
+        // Revisa si hay OTRO usuario ACTIVO con ese correo (se usa al activar)
+        private bool CorreoActivoEnUso(string email, string? excluirUsuarioId = null)
+        {
+            var emailNormalizado = email.Trim().ToUpper();
+
+            return _userManager.Users.Any(u =>
+                u.NormalizedEmail == emailNormalizado &&
+                u.Estado &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
+
+        // Revisa si ya existe OTRO usuario (empleado o cliente) con ese teléfono
+        private bool TelefonoEnUso(string telefono, string? excluirUsuarioId = null)
+        {
+            var tel = telefono.Trim();
+
+            return _userManager.Users.Any(u =>
+                u.Telefono == tel &&
+                (excluirUsuarioId == null || u.Id != excluirUsuarioId));
+        }
 
         private static string GenerarUsername(string nombre, string primerApellido)
         {
@@ -107,12 +145,12 @@ namespace TDFSantaLucia.Services
                 SalarioNeto = empleado.SalarioNeto,
                 Estado = empleado.Estado,
                 ContactosEmergencia = empleado.ContactosEmergencia.Select(c => new ContactoEmergenciaViewModel
-                 {
-                     ContactoEmergencia_Id = c.ContactoEmergencia_Id,
-                     Nombre = c.Nombre,
-                     Telefono = c.Telefono,
-                     Parentesco = c.Parentesco
-                 }).ToList(),
+                {
+                    ContactoEmergencia_Id = c.ContactoEmergencia_Id,
+                    Nombre = c.Nombre,
+                    Telefono = c.Telefono,
+                    Parentesco = c.Parentesco
+                }).ToList(),
                 Alergias = empleado.Alergias.Select(a => new AlergiaViewModel
                 {
                     Alergia_Id = a.Alergia_Id,
@@ -128,22 +166,14 @@ namespace TDFSantaLucia.Services
 
         public async Task<(bool success, string? error)> CrearEmpleadoAsync(EmpleadoViewModel model)
         {
-            var usernameBase = GenerarUsername(model.Nombre, model.Primer_Apellido);
-            var username = usernameBase;
-            int contador = 1;
+            // Correo: no puede existir en ningún usuario (activo o inactivo)
+            if (CorreoEnUso(model.Email))
+                return (false, ErrorCorreoExistente);
 
-            while (await _userManager.FindByNameAsync(username) != null)
-            {
-                username = $"{usernameBase}{contador}";
-                contador++;
-            }
+            // Teléfono: no puede existir en ningún usuario
+            if (!string.IsNullOrWhiteSpace(model.Telefono) && TelefonoEnUso(model.Telefono))
+                return (false, ErrorTelefonoExistente);
 
-            var emailNormalizado = model.Email.Trim().ToUpper();
-            var emailExistente = _userManager.Users
-                .FirstOrDefault(u => u.NormalizedEmail == emailNormalizado);
-
-            if (emailExistente != null)
-                return (false, "Ya existe un usuario registrado con ese correo.");
             if (!string.IsNullOrWhiteSpace(model.Cedula))
             {
                 var cedulaExiste = _repository.ObtenerTodos()
@@ -153,15 +183,18 @@ namespace TDFSantaLucia.Services
                     return (false, "Ya existe un empleado registrado con esa cédula.");
             }
 
-            if (!string.IsNullOrWhiteSpace(model.Telefono))
+            if (string.IsNullOrWhiteSpace(model.password))
+                return (false, "La contraseña es obligatoria.");
+
+            var usernameBase = GenerarUsername(model.Nombre, model.Primer_Apellido);
+            var username = usernameBase;
+            int contador = 1;
+
+            while (await _userManager.FindByNameAsync(username) != null)
             {
-                var telefonoExiste = _repository.ObtenerTodos()
-                    .Any(e => e.Telefono == model.Telefono.Trim());
-
-                if (telefonoExiste)
-                    return (false, "Ya existe un empleado registrado con ese teléfono.");
+                username = $"{usernameBase}{contador}";
+                contador++;
             }
-
 
             var usuario = new Usuario
             {
@@ -176,9 +209,6 @@ namespace TDFSantaLucia.Services
                 Estado = model.Estado,
                 EmailConfirmed = true
             };
-
-            if (string.IsNullOrWhiteSpace(model.password))
-                return (false, "La contraseña es obligatoria.");
 
             var result = await _userManager.CreateAsync(usuario, model.password);
 
@@ -224,7 +254,6 @@ namespace TDFSantaLucia.Services
             if (existente == null)
                 return (false, "Usuario no encontrado.");
 
-
             if (existente.UserName != model.UserName)
             {
                 var existe = await _userManager.FindByNameAsync(model.UserName);
@@ -232,16 +261,14 @@ namespace TDFSantaLucia.Services
                     return (false, "Ya existe un usuario con ese username.");
             }
 
-            if (existente.Email?.ToUpper() != model.Email.Trim().ToUpper())
-            {
-                var emailNormalizado = model.Email.Trim().ToUpper();
-                var emailExiste = _userManager.Users
-                    .FirstOrDefault(u => u.NormalizedEmail == emailNormalizado
-                                      && u.Id != existente.Id);
+            // Correo: no puede pertenecer a otro usuario
+            if (CorreoEnUso(model.Email, existente.Id))
+                return (false, ErrorCorreoExistente);
 
-                if (emailExiste != null)
-                    return (false, "Ya existe un usuario con ese correo.");
-            }
+            // Teléfono: no puede pertenecer a otro usuario
+            if (!string.IsNullOrWhiteSpace(model.Telefono) &&
+                TelefonoEnUso(model.Telefono, existente.Id))
+                return (false, ErrorTelefonoExistente);
 
             if (!string.IsNullOrWhiteSpace(model.Cedula))
             {
@@ -251,16 +278,6 @@ namespace TDFSantaLucia.Services
                 if (cedulaExiste)
                     return (false, "Ya existe un empleado registrado con esa cédula.");
             }
-
-            if (!string.IsNullOrWhiteSpace(model.Telefono))
-            {
-                var telefonoExiste = _repository.ObtenerTodos()
-                    .Any(e => e.Telefono == model.Telefono.Trim() && e.Empleado_Id != model.Empleado_Id);
-
-                if (telefonoExiste)
-                    return (false, "Ya existe un empleado registrado con ese teléfono.");
-            }
-
 
             existente.Nombre = model.Nombre.Trim();
             existente.Primer_Apellido = model.Primer_Apellido.Trim();
@@ -353,26 +370,34 @@ namespace TDFSantaLucia.Services
             return true;
         }
 
-        public async Task<bool> ActivarEmpleadoAsync(int id)
+        public async Task<(bool success, string? error)> ActivarEmpleadoAsync(int id)
         {
             var empleado = _repository.ObtenerPorId(id);
-            if (empleado == null) return false;
+            if (empleado == null)
+                return (false, "No se encontró el empleado.");
+
+            Usuario? usuario = null;
+            if (!string.IsNullOrWhiteSpace(empleado.Usuario_ID))
+                usuario = await _userManager.FindByIdAsync(empleado.Usuario_ID);
+
+            // Validar ANTES de activar: que no haya otro usuario activo con el mismo correo
+            if (usuario != null && !string.IsNullOrWhiteSpace(usuario.Email) &&
+                CorreoActivoEnUso(usuario.Email, usuario.Id))
+            {
+                return (false, ErrorCorreoActivo);
+            }
 
             _repository.Activar(id);
 
-            if (!string.IsNullOrWhiteSpace(empleado.Usuario_ID))
+            if (usuario != null)
             {
-                var usuario = await _userManager.FindByIdAsync(empleado.Usuario_ID);
-                if (usuario != null)
-                {
-                    usuario.Estado = true;
-                    await _userManager.UpdateAsync(usuario);
+                usuario.Estado = true;
+                await _userManager.UpdateAsync(usuario);
 
-                    await _userManager.SetLockoutEndDateAsync(usuario, null);
-                }
+                await _userManager.SetLockoutEndDateAsync(usuario, null);
             }
 
-            return true;
+            return (true, null);
         }
     }
 }

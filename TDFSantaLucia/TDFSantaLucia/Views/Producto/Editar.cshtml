@@ -8,18 +8,18 @@
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-4">
 
-            @if (TempData["Exito"] != null)
+            @if (TempData["ExitoProducto"] != null)
             {
                 <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4" role="alert">
-                    <i class="bi bi-check-circle me-2"></i>@TempData["Exito"]
+                    <i class="bi bi-check-circle me-2"></i>@TempData["ExitoProducto"]
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             }
 
-            @if (TempData["Error"] != null)
+            @if (TempData["ErrorProducto"] != null)
             {
                 <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4" role="alert">
-                    <i class="bi bi-exclamation-triangle me-2"></i>@TempData["Error"]
+                    <i class="bi bi-exclamation-triangle me-2"></i>@TempData["ErrorProducto"]
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             }
@@ -33,7 +33,8 @@
             {
                 <div class="alert alert-danger rounded-3">
                     <h6 class="fw-bold mb-2">
-                        <i class="bi bi-exclamation-triangle me-1"></i> Por favor corrija los siguientes errores:
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        Por favor corrija los siguientes errores:
                     </h6>
                     <ul class="mb-0">
                         @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors))
@@ -44,8 +45,13 @@
                 </div>
             }
 
-            <form asp-action="Editar" method="post" enctype="multipart/form-data">
+            <form asp-action="Editar"
+                  asp-route-id="@Model.Producto_Id"
+                  method="post"
+                  enctype="multipart/form-data">
+
                 @Html.AntiForgeryToken()
+
                 <input type="hidden" asp-for="Producto_Id" />
 
                 <div class="row g-4">
@@ -86,7 +92,7 @@
                                    max="9999999"
                                    data-val="true"
                                    data-val-required="El precio es obligatorio."
-                                   value="@Model.Precio.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                   value="@(ViewData.ModelState["Precio"]?.AttemptedValue ?? Model.Precio.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))"
                                    class="form-control rounded-end-3 @(ViewData.ModelState["Precio"]?.Errors.Any() == true ? "is-invalid" : "")" />
                             <span asp-validation-for="Precio" class="invalid-feedback"></span>
                         </div>
@@ -94,17 +100,27 @@
 
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Imagen del producto</label>
-                        <input type="file" name="ImagenArchivo" id="ImagenArchivo"
+
+                        <input type="file"
+                               name="ImagenArchivo"
+                               id="ImagenArchivo"
                                accept=".jpg,.jpeg,.png,.webp"
                                class="form-control rounded-3" />
-                        <small class="text-muted">Deja este campo vacío si no deseas cambiar la imagen actual.</small>
-                        <span asp-validation-for="Imagen_URL" class="text-danger d-block small mt-1"></span>
+
+                        <small class="text-muted">
+                            Deja este campo vacío si no deseas cambiar la imagen actual.
+                        </small>
+
+                        <span asp-validation-for="Imagen_URL"
+                              class="text-danger d-block small mt-1"></span>
+
                         <div id="previewImagen" class="mt-2">
                             <img id="imgPreview"
-                                 src="@(string.IsNullOrWhiteSpace(Model.Imagen_URL) ? Url.Content("~/img/producto-default.png") : Model.Imagen_URL)"
-                                 alt="Vista previa"
+                                 src="@Url.Content(string.IsNullOrWhiteSpace(Model.Imagen_URL) ? "~/img/producto-default.png" : Model.Imagen_URL)"
+                                 alt="Vista previa del producto"
                                  class="rounded-3 border"
-                                 style="max-height:120px; object-fit:cover;" />
+                                 style="max-height:120px; max-width:100%; object-fit:cover;"
+                                 onerror="this.onerror=null; this.src='@Url.Content("~/img/producto-default.png")';" />
                         </div>
                     </div>
 
@@ -112,9 +128,14 @@
                         <label asp-for="Descripcion" class="form-label fw-semibold"></label>
                         <textarea asp-for="Descripcion"
                                   rows="4"
+                                  maxlength="1000"
                                   class="form-control rounded-3 @(ViewData.ModelState["Descripcion"]?.Errors.Any() == true ? "is-invalid" : "")"></textarea>
+
                         <span asp-validation-for="Descripcion" class="invalid-feedback"></span>
-                        <small class="text-muted"><span id="contadorDesc">0</span> / 1000 caracteres</small>
+
+                        <small class="text-muted">
+                            <span id="contadorDesc">0</span> / 1000 caracteres
+                        </small>
                     </div>
 
                     <div class="col-md-6">
@@ -122,7 +143,9 @@
                             <input asp-for="Estado"
                                    class="form-check-input"
                                    type="checkbox" />
-                            <label asp-for="Estado" class="form-check-label">Producto activo</label>
+                            <label asp-for="Estado" class="form-check-label">
+                                Producto activo
+                            </label>
                         </div>
                     </div>
 
@@ -131,18 +154,23 @@
                             <input asp-for="Receta"
                                    class="form-check-input"
                                    type="checkbox" />
-                            <label asp-for="Receta" class="form-check-label">Requiere receta</label>
+                            <label asp-for="Receta" class="form-check-label">
+                                Requiere receta
+                            </label>
                         </div>
                     </div>
 
                 </div>
 
                 <div class="d-flex justify-content-between mt-4">
-                    <a asp-action="Administrar" class="btn rounded-3"
+                    <a asp-action="Administrar"
+                       class="btn rounded-3"
                        style="background-color:#d0e8f5; color:#2a7ab5; border:none;">
                         <i class="bi bi-x-circle me-1"></i> Cancelar
                     </a>
-                    <button type="submit" class="btn rounded-3"
+
+                    <button type="submit"
+                            class="btn rounded-3"
                             style="background-color:#fde8cc; color:#d4620a; border:none;"
                             id="btnGuardar">
                         <i class="bi bi-save me-1"></i> Actualizar Producto
@@ -156,26 +184,32 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+
     <script>
         const descripcion = document.getElementById('Descripcion');
-        const contador    = document.getElementById('contadorDesc');
+        const contador = document.getElementById('contadorDesc');
 
-        document.getElementById('ImagenArchivo').addEventListener('change', function () {
-            const imgPreview = document.getElementById('imgPreview');
+        const imagenArchivo = document.getElementById('ImagenArchivo');
+        const imgPreview = document.getElementById('imgPreview');
+
+       
+        imagenArchivo.addEventListener('change', function() {
             const file = this.files[0];
 
             if (file) {
-                imgPreview.src = URL.createObjectURL(file);
+                const imagenTemporal = URL.createObjectURL(file);
+                imgPreview.src = imagenTemporal;
             }
         });
 
-        descripcion.addEventListener('input', function () {
+       
+        descripcion.addEventListener('input', function() {
             contador.textContent = this.value.length;
         });
 
         contador.textContent = descripcion.value.length;
 
-
+        
         const form = document.querySelector('form');
         const btnGuardar = document.getElementById('btnGuardar');
         const htmlOriginal = btnGuardar.innerHTML;
@@ -185,18 +219,22 @@
             btnGuardar.innerHTML = htmlOriginal;
         }
 
-        form.addEventListener('submit', function (e) {
+        form.addEventListener('submit', function(e) {
             if (window.jQuery && !$(form).valid()) {
                 e.preventDefault();
                 restaurarBoton();
                 return;
             }
+
             btnGuardar.disabled = true;
-            btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
+            btnGuardar.innerHTML =
+                '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
         });
 
-        window.addEventListener('pageshow', function (e) {
-            if (e.persisted) restaurarBoton();
+        window.addEventListener('pageshow', function(e) {
+            if (e.persisted) {
+                restaurarBoton();
+            }
         });
     </script>
 }

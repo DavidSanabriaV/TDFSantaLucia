@@ -95,7 +95,6 @@ namespace TDFSantaLucia.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Editar(int id, EmpleadoViewModel model)
         {
-            
             if (id != model.Empleado_Id)
                 return BadRequest();
 
@@ -142,12 +141,12 @@ namespace TDFSantaLucia.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Activar(int id)
         {
-            var resultado = await _empleadoService.ActivarEmpleadoAsync(id);
+            var (success, error) = await _empleadoService.ActivarEmpleadoAsync(id);
 
-            if (resultado)
+            if (success)
                 TempData["ExitoEmpleado"] = "Empleado activado correctamente.";
             else
-                TempData["ErrorEmpleado"] = "No se encontró el empleado.";
+                TempData["ErrorEmpleado"] = error ?? "No se pudo activar el empleado.";
 
             return RedirectToAction("Index");
         }
